@@ -1,0 +1,15 @@
+{
+  "name": "¡Prevenidas! Regiduría lírica",
+  "short_name": "¡Prevenidas!",
+  "description": "Llamadas, línea temporal y libro de regiduría en el móvil de toda la compañía.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B1524",
+  "theme_color": "#0B1524",
+  "lang": "es",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
