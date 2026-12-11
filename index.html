@@ -290,7 +290,7 @@ textarea{background:var(--panel2);border:1px solid var(--line);border-radius:7px
 .tlo-cur::after{content:"";position:absolute;left:-5px;top:7px;width:14px;height:14px;border-radius:50%;background:var(--red)}
 .tlo-lbl{position:absolute;left:2px;top:27px;font-weight:800;font-stretch:66%;font-size:.95rem;color:var(--muted)}
 .tlx{display:flex;gap:0;margin-top:6px}
-.tll{position:relative;flex:0 0 74px;border:1px solid var(--line);border-right:none;border-radius:8px 0 0 8px;background:var(--panel);height:168px}
+.tll{position:relative;flex:0 0 86px;border:1px solid var(--line);border-right:none;border-radius:8px 0 0 8px;background:var(--panel);height:168px}
 .tll span{position:absolute;left:8px;font-size:.68rem;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
 .tlx .tlz-wrap{border-radius:0 8px 8px 0;margin-top:0;flex:1;min-width:0}
 .tlz.pistas,.tlz.hilo{position:relative;min-width:100%}
@@ -358,6 +358,25 @@ textarea{background:var(--panel2);border:1px solid var(--line);border-radius:7px
 .codebox{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .qr{background:#fff;padding:6px;border-radius:8px;line-height:0}
 .code{font-size:2.2rem;font-weight:800;letter-spacing:.18em;font-variant-numeric:tabular-nums}
+#themeBtn{color:var(--ink);padding:7px 9px}
+/* v2 · móbil compacto e arranxos de desbordamento */
+.sc-strip{min-width:0;overflow:hidden}
+.sc-b{min-width:0;flex-basis:0}
+nav.tabs{position:sticky;top:0;z-index:20;background:var(--bg)}
+@media (max-width:959px){.regi,.mapwrap{grid-template-columns:minmax(0,1fr)}.regi>*,.mapwrap>*{min-width:0}}
+@media (max-width:560px){
+ .wrap{padding:6px 10px 40px}
+ header.top{gap:6px 8px;padding:2px 0 6px}
+ .brand{min-width:0;flex:1 1 100%;gap:8px;align-items:center;flex-wrap:nowrap}
+ .brand h1{font-size:1.45rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .brand .sub{display:none}
+ .brandmark svg{height:28px}
+ #prodSel{flex:1;min-width:0;max-width:none;font-size:.9rem;padding:6px 8px}
+ .pill{padding:6px 9px}.pill #pillTxt{display:none}
+ nav.tabs{margin-bottom:10px}
+ .regi .big{position:sticky;bottom:10px;z-index:6;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+ .tll{flex-basis:62px}.tll span{font-size:.58rem;left:5px;letter-spacing:0}
+}
 </style>
 </head>
 <body>
@@ -375,7 +394,7 @@ textarea{background:var(--panel2);border:1px solid var(--line);border-radius:7px
     <span class="pill"><span class="dot" id="pillDot"></span><span id="pillTxt"></span></span>
     <div class="flags" id="flags"></div>
     <span id="acct"></span>
-    <button class="iconbtn" id="themeBtn" aria-label="Tema claro ou escuro">◐</button>
+    <button class="iconbtn" id="themeBtn" aria-label="Tema claro u oscuro" title="Tema claro u oscuro"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
   </header>
   <nav class="tabs" id="tabs"></nav>
   <main id="view"></main>
@@ -731,7 +750,7 @@ async function initDb(){
 /* ===== accións ===== */
 function seekTo(now,tref,id){LIVE.aRef=tref;LIVE.aAt=now;LIVE.conf={ref:tref,at:LIVE.modo==='acto'?now:null,id:id||null}}
 let langOpen=false,tlW=900,camPickOpen=false;
-let tlScale=Number(lsGet('reg_scale'))||2,tlFollow=true,tlUserScroll=0,progScroll=false,helpOpen=lsGet('reg_help')!=='0';
+let tlScale=Number(lsGet('reg_scale'))||2,tlFollow=true,tlUserScroll=0,progScroll=false,helpOpen=lsGet('reg_help')===null?innerWidth>560:lsGet('reg_help')!=='0';
 document.addEventListener('scroll',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.tlwrap&&!progScroll)tlUserScroll=Date.now()},true);
 document.addEventListener('click',e=>{const z=e.target.closest('[data-tlz]');if(!z||view!=='regi'||LIVE.modo!=='parada'||Number(z.dataset.tlz)!==LIVE.acto)return;
   const r=z.getBoundingClientRect();const a=OBRA.actos[LIVE.acto];const tt=clamp((e.clientX-r.left)/r.width,0,1)*a.dur;doAct(now=>seekTo(now,tt,LIVE.conf&&LIVE.conf.id))});
@@ -1025,7 +1044,7 @@ function buildRegi(now){
     L1+=`<div class="btnrow"><button class="btn ${LIVE.principio===na?'':'warn'}" data-act="callStart">${esc(LIVE.principio===na?t('callStartDone')+' ✓':t('callStart',{a:an}))}</button></div>
       <button class="big" data-act="startAct">${esc(t('startAct',{a:an}))}</button>`}
   if(LIVE.modo==='acto'){const a=acts[LIVE.acto];const ci=LIVE.conf?a.marcas.findIndex(m=>m.id===LIVE.conf.id):-1;const nm=a.marcas.slice(ci+1).find(passF);
-    if(nm)L1+=`<button class="big" data-act="mark" data-id="${esc(nm.id)}"><span class="bn">${mBadge(nm)}</span><span><span class="k">${esc(t('reached'))} ${esc(nm.tipo==='e'?t('ensS')+' '+nm.ens:'')}${ccTxt(nm)?', '+esc(ccTxt(nm)):''}${nm.pag?', '+esc(t('page'))+' '+esc(nm.pag):''}</span><span class="inc">${esc(nm.tipo==='m'?nm.tit:(nm.tempoO||''))}</span></span></button>`;
+    if(nm)L1+=`<button class="big" data-act="mark" data-id="${esc(nm.id)}"><span class="bn">${mBadge(nm)}</span><span><span class="k">${esc(t('reached'))} ${esc([nm.tipo==='e'?t('ensS')+' '+nm.ens:'',ccTxt(nm),nm.pag?t('page')+' '+nm.pag:''].filter(Boolean).join(', '))}</span><span class="inc">${esc(nm.tipo==='m'?nm.tit:(nm.tempoO||''))}</span></span></button>`;
     L1+=tbar(false)}
   if(LIVE.modo==='parada')L1+=`<button class="big" data-act="resume">▶ ${esc(t('resume'))}</button>${tbar(true)}<p class="foot">${esc(t('seekHint'))}</p>`;
   if(LIVE.modo==='fin')L1+=`<button class="big alt" data-act="resetShow">${esc(t('resetShow'))}</button>`;
@@ -1315,7 +1334,7 @@ function renderHeader(){
   $('#tabs').innerHTML=(castMode?TABS.filter(x=>['cam','esc','tab'].includes(x[0])):TABS).map(([v,k])=>`<button class="${view===v?'on':''}" data-act="tab" data-v="${v}">${esc(t(k))}</button>`).join('');
   patchHeader();
 }
-function patchHeader(){const ok=connected();$('#pillDot').className='dot '+(ok?'ok':(mode==='vivo'||running()?'bad':''));$('#pillTxt').textContent=(mode==='vivo'?t('liveMode'):t('localMode'))}
+function patchHeader(){const ok=connected();$('#pillDot').className='dot '+(ok?'ok':(mode==='vivo'||running()?'bad':''));const pt=(mode==='vivo'?t('liveMode'):t('localMode'));$('#pillTxt').textContent=pt;$('#pillTxt').parentNode.title=pt}
 let lastKey='',lastEscCur=null;
 function renderView(){
   const v=$('#view');lastKey='';
