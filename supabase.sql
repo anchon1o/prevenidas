@@ -1,4 +1,5 @@
 -- ¡Prevenidas! · esquema para el proyecto Supabase "cousas" (prefijo prev_)
+-- Non crea nada fóra de prev_ nin pon disparadores en auth.users.
 -- Pégalo entero en Supabase > SQL Editor > New query y pulsa Run.
 
 -- 1) Perfiles: una fila por cuenta (regidor/a o admin)
@@ -15,15 +16,23 @@ language sql stable security definer set search_path = public as $$
   select exists(select 1 from public.prev_perfiles where id = auth.uid() and rol = 'admin');
 $$;
 
-create or replace function public.prev_nuevo_usuario() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.prev_perfiles(id, email) values (new.id, new.email) on conflict do nothing;
-  return new;
-end $$;
-drop trigger if exists prev_on_auth_user on auth.users;
-create trigger prev_on_auth_user after insert on auth.users
-  for each row execute function public.prev_nuevo_usuario();
+-- ¿Tiene perfil de ¡Prevenidas!? (las cuentas de otras apps no lo tienen)
+create or replace function public.prev_es_membro() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists(select 1 from public.prev_perfiles where id = auth.uid());
+$$;
+
+-- Sen disparador en auth.users: o proxecto compárteno outras apps.
+-- O perfil créao prev_entrar() cando alguén entra en ¡Prevenidas! (ver máis abaixo).
+
+-- Convites por correo (para contas que xa existían noutra app ou aínda non existen)
+create table if not exists public.prev_convites (
+  email text not null,
+  producion text,            -- null = só acceso á app; con valor = tamén membro desa produción
+  convida uuid references auth.users(id) on delete set null default auth.uid(),
+  creado timestamptz default now()
+);
+create unique index if not exists prev_convites_uq on public.prev_convites (lower(email), coalesce(producion,''));
 
 -- 2) Óperas (partitura común)
 create table if not exists public.prev_operas (
@@ -53,7 +62,7 @@ create table if not exists public.prev_membros (
 create or replace function public.prev_puede(p text) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.prev_es_admin()
-      or exists(select 1 from public.prev_producions where id = p and owner = auth.uid())
+      or (public.prev_es_membro() and exists(select 1 from public.prev_producions where id = p and owner = auth.uid()))
       or exists(select 1 from public.prev_membros where producion = p and usuario = auth.uid());
 $$;
 
@@ -70,6 +79,7 @@ alter table public.prev_operas    enable row level security;
 alter table public.prev_producions enable row level security;
 alter table public.prev_membros   enable row level security;
 alter table public.prev_directo   enable row level security;
+alter table public.prev_convites  enable row level security;  -- sen políticas: só se toca desde as funcións
 
 drop policy if exists prev_perfiles_ver on public.prev_perfiles;
 create policy prev_perfiles_ver on public.prev_perfiles for select using (id = auth.uid() or public.prev_es_admin());
@@ -79,9 +89,9 @@ revoke update on public.prev_perfiles from authenticated, anon;
 grant update (nome) on public.prev_perfiles to authenticated;
 
 drop policy if exists prev_operas_ver on public.prev_operas;
-create policy prev_operas_ver on public.prev_operas for select to authenticated using (true);
+create policy prev_operas_ver on public.prev_operas for select to authenticated using (public.prev_es_membro());
 drop policy if exists prev_operas_crear on public.prev_operas;
-create policy prev_operas_crear on public.prev_operas for insert to authenticated with check (autor = auth.uid());
+create policy prev_operas_crear on public.prev_operas for insert to authenticated with check (autor = auth.uid() and public.prev_es_membro());
 drop policy if exists prev_operas_editar on public.prev_operas;
 create policy prev_operas_editar on public.prev_operas for update to authenticated using (autor = auth.uid() or public.prev_es_admin());
 drop policy if exists prev_operas_borrar on public.prev_operas;
@@ -90,7 +100,7 @@ create policy prev_operas_borrar on public.prev_operas for delete to authenticat
 drop policy if exists prev_prod_ver on public.prev_producions;
 create policy prev_prod_ver on public.prev_producions for select to authenticated using (public.prev_puede(id));
 drop policy if exists prev_prod_crear on public.prev_producions;
-create policy prev_prod_crear on public.prev_producions for insert to authenticated with check (owner = auth.uid());
+create policy prev_prod_crear on public.prev_producions for insert to authenticated with check (owner = auth.uid() and public.prev_es_membro());
 drop policy if exists prev_prod_editar on public.prev_producions;
 create policy prev_prod_editar on public.prev_producions for update to authenticated using (public.prev_puede(id));
 drop policy if exists prev_prod_borrar on public.prev_producions;
@@ -119,12 +129,16 @@ grant execute on function public.prev_por_codigo(text) to anon, authenticated;
 -- Invitar a otra cuenta (por su correo) a editar una producción
 create or replace function public.prev_invitar(p text, correo text) returns text
 language plpgsql security definer set search_path = public as $$
-declare u uuid;
+declare u uuid; c text := lower(trim(correo));
 begin
   if not (public.prev_es_admin() or exists(select 1 from public.prev_producions where id = p and owner = auth.uid())) then
     return 'sin_permiso'; end if;
-  select id into u from public.prev_perfiles where lower(email) = lower(trim(correo));
-  if u is null then return 'no_existe'; end if;
+  if c !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then return 'correo_mal'; end if;
+  select id into u from public.prev_perfiles where lower(email) = c;
+  if u is null then
+    insert into public.prev_convites(email, producion) values (c, p) on conflict do nothing;
+    return 'convidado';
+  end if;
   insert into public.prev_membros(producion, usuario) values (p, u) on conflict do nothing;
   return 'ok';
 end $$;
@@ -143,5 +157,45 @@ do $$ begin
   begin alter publication supabase_realtime add table public.prev_producions; exception when others then null; end;
 end $$;
 
+-- Entrada en ¡Prevenidas!: crea o perfil só se a conta ten dereito.
+-- Vale se: (a) xa ten perfil; (b) a conta creouse desde ¡Prevenidas!
+-- (marca app_metadata.apps = ["prevenidas"], que pon o disparador común marcar_app_conta
+-- e que o usuario non pode cambiar); (c) o seu correo ten un convite.
+create or replace function public.prev_entrar() returns text
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); em text; meta jsonb; r text;
+begin
+  if uid is null then return 'sen_sesion'; end if;
+  select rol into r from public.prev_perfiles where id = uid;
+  if r is not null then return r; end if;
+  select lower(email), raw_app_meta_data into em, meta from auth.users where id = uid;
+  if coalesce(meta->'apps','[]'::jsonb) ? 'prevenidas'
+     or exists(select 1 from public.prev_convites where lower(email) = em) then
+    insert into public.prev_perfiles(id, email) values (uid, em) on conflict do nothing;
+    insert into public.prev_membros(producion, usuario)
+      select c.producion, uid from public.prev_convites c
+      join public.prev_producions p on p.id = c.producion
+      where lower(c.email) = em on conflict do nothing;
+    delete from public.prev_convites where lower(email) = em;
+    return 'regidor';
+  end if;
+  return 'non_autorizada';
+end $$;
+revoke execute on function public.prev_entrar() from public, anon;
+grant execute on function public.prev_entrar() to authenticated;
+
+-- Convidar a alguén só á app (sen produción): só admin
+create or replace function public.prev_convidar_app(correo text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.prev_es_admin() then return 'sin_permiso'; end if;
+  insert into public.prev_convites(email) values (lower(trim(correo))) on conflict do nothing;
+  return 'convidado';
+end $$;
+grant execute on function public.prev_convidar_app(text) to authenticated;
+
 -- 6) Hazte administrador (cambia el correo por el tuyo y ejecútalo DESPUÉS de crear tu cuenta en la app)
--- update public.prev_perfiles set rol = 'admin' where email = 'tu-correo@ejemplo.com';
+-- (se a túa conta xa existía noutra app, isto tamén crea o perfil)
+-- insert into public.prev_perfiles(id, email, rol)
+--   select id, lower(email), 'admin' from auth.users where lower(email) = 'tu-correo@ejemplo.com'
+--   on conflict (id) do update set rol = 'admin';
