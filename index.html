@@ -383,7 +383,7 @@ nav.tabs{position:sticky;top:0;z-index:20;background:var(--bg)}
 <div id="auth" class="auth" hidden><div class="auth-card"><div class="auth-logo" id="authLogo"></div><p class="auth-sub" id="authSub"></p>
 <label class="f"><span id="lEmail"></span><input id="aEmail" type="email" autocomplete="email"></label>
 <label class="f"><span id="lPass"></span><input id="aPass" type="password" autocomplete="current-password"></label>
-<div class="btnrow"><button class="btn pri" data-act="login" id="bLogin"></button><button class="btn" data-act="signup" id="bSignup"></button></div>
+<div class="btnrow"><button class="btn pri" data-act="login" id="bLogin"></button><button class="btn" data-act="signup" id="bSignup"></button><button class="btn" data-act="cagando" id="bCag" hidden></button></div>
 <div class="auth-or"><span id="lOr"></span></div>
 <label class="f"><span id="lCode"></span><input id="aCode" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em;font-weight:700"></label>
 <div class="btnrow"><button class="btn" data-act="castEnter" id="bCast"></button></div><p class="auth-msg" id="authMsg"></p></div></div>
@@ -1431,7 +1431,10 @@ async function castLoad(code){const {data,error}=await sb.rpc('prev_por_codigo',
   OBRA=compose(data.id);LIVE=liveDef();if(!['cam','esc','tab'].includes(view))view='cam';lsSet('prev_code',code.toUpperCase());$('#auth').hidden=true;cloudSubscribe(data.id);
   setInterval(()=>{sb.from('prev_directo').select('estado').eq('producion',data.id).maybeSingle().then(({data:d})=>{if(d&&d.estado)recvLive(d.estado)})},15000);
   renderAll();return true}
-function showAuth(msg){const A=$('#auth');A.hidden=false;{const dk=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);$('#authLogo').innerHTML=`<img src="icons/prevenidas-logo-animado${dk?'-oscuro':''}.svg" alt="¡Prevenidas!" style="width:100%;display:block">`}$('#authSub').textContent=t('authSub');
+/* conta única de Cagando: as contas propias de ¡Prevenidas! seguen valendo */
+function cagLib(cb){if(window.Cagando)return cb(window.Cagando);var s=document.createElement('script');s.src='https://cagar.vercel.app/conta.js';s.onload=function(){if(window.Cagando)cb(window.Cagando);};document.head.appendChild(s);}
+const CAGT={es:'Entrar con Cagando',gl:'Entrar con Cagando',ca:'Entrar amb Cagando',eu:'Sartu Cagandorekin',it:'Accedi con Cagando',en:'Sign in with Cagando',fr:'Se connecter avec Cagando'};
+function showAuth(msg){cagLib(C=>{const b=$('#bCag');b.textContent=CAGT[lang]||CAGT.es;b.hidden=!C.visible('prevenidas')});const A=$('#auth');A.hidden=false;{const dk=document.documentElement.dataset.theme==='dark'||(!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);$('#authLogo').innerHTML=`<img src="icons/prevenidas-logo-animado${dk?'-oscuro':''}.svg" alt="¡Prevenidas!" style="width:100%;display:block">`}$('#authSub').textContent=t('authSub');
   $('#lEmail').textContent=t('email');$('#lPass').textContent=t('pass');$('#bLogin').textContent=t('login');$('#bSignup').textContent=t('signup');$('#lOr').textContent=t('or');$('#lCode').textContent=t('castCode');$('#bCast').textContent=t('castEnter');$('#authMsg').textContent=msg||'';
   const c=lsGet('prev_code');if(c&&!$('#aCode').value)$('#aCode').value=c}
 function codeCard(){if(!sb||!USER||!STORE.actual)return '';const code=CODES[STORE.actual];if(!code)return '';const link=location.origin+location.pathname+'?c='+code;
@@ -1441,6 +1444,7 @@ function codeCard(){if(!sb||!USER||!STORE.actual)return '';const code=CODES[STOR
     <div class="btnrow"><button class="btn small pri" data-act="copyLink" data-l="${esc(link)}">${esc(t('copyLink'))}</button>${OWN[STORE.actual]===USER.id||isAdmin()?`<button class="btn small" data-act="newCode">${esc(t('newCode'))}</button>`:''}</div></div></div>
     ${OWN[STORE.actual]===USER.id||isAdmin()?`<h3>${esc(t('team2'))}</h3><p class="small" id="teamList">…</p><div class="who"><label class="f"><input id="invMail" type="email" placeholder="${esc(t('email'))}"></label><button class="btn" data-act="invite">${esc(t('invite'))}</button></div>`:''}</section>`}
 Object.assign(ACTIONS,{
+  cagando(){cagLib(C=>C.entrar('prevenidas'))},
   async login(){const {data,error}=await sb.auth.signInWithPassword({email:$('#aEmail').value.trim(),password:$('#aPass').value});if(error){$('#authMsg').textContent=t('badLogin');return}afterLogin(data.session)},
   async signup(){const {data,error}=await sb.auth.signUp({email:$('#aEmail').value.trim(),password:$('#aPass').value,options:{emailRedirectTo:location.origin+location.pathname,data:{app:'prevenidas'}}});if(error){$('#authMsg').textContent=error.message;return}if(data.session)afterLogin(data.session);else $('#authMsg').textContent=t('checkMail')},
   async castEnter(){const c=$('#aCode').value.trim();if(c)castLoad(c)},
@@ -1453,6 +1457,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.i
 async function bootCloud(){
   const q=new URLSearchParams(location.search).get('c');
   if(q){if(await castLoad(q))return;showAuth(t('badCode'));return}
+  if(location.hash.includes('cag_codigo=')){showAuth('…');cagLib(C=>C.volta('prevenidas',async r=>{try{if(r&&r.access_token){const {data,error}=await sb.auth.setSession({access_token:r.access_token,refresh_token:r.refresh_token});if(!error&&data.session)return await afterLogin(data.session)}}catch(e){console.warn(e)}showAuth(t('badLogin'))}));return}
   const {data}=await sb.auth.getSession();if(data&&data.session){afterLogin(data.session);return}
   showAuth();
 }
